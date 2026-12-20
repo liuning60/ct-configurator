@@ -2,6 +2,7 @@ import * as T from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { manipulator } from './manipulator.js';
 import { buildModel } from './geometry.js';
 import { bindTerminals, drawDimensions } from './overlays.js';
 
@@ -69,10 +70,12 @@ function gridPlane() {
 
 const vector = (...v) => new T.Vector3(...v);
 function direction(id, mode) {
-  const round = id.startsWith('LC');
+  const round = /^(LC|LK)/.test(id);
   if (mode === 'front') return round ? vector(1,0,0) : vector(0,-1,0);
   if (mode === 'side') return round ? vector(0,1,0) : vector(1,0,0);
   if (mode === 'top') return round ? vector(0.00001,0,1) : vector(0,-0.00001,1);
+  if (id.startsWith('LSY')) return vector(0.34,-1,0.29);
+  if (id.startsWith('LK')) return vector(1,-0.58,0.45);
   return round ? vector(1,-0.33,0.22) : vector(0.54,-1,0.41);
 }
 
@@ -128,7 +131,7 @@ function drawAxes(canvas, camera) {
   ctx.restore();
 }
 
-export function createViewer({ getState, onChange, onEnd, onOrbit }) {
+export function createViewer({ getState, onChange, onEnd, onOrbit, select, commit }) {
   const host = document.getElementById('viewport');
   const dimensions = document.getElementById('dimensions');
   const axes = document.getElementById('axes');
@@ -137,7 +140,9 @@ export function createViewer({ getState, onChange, onEnd, onOrbit }) {
   camera.up.set(0,0,1);
   const floor = gridPlane();
   scene.add(floor);
-  let model, state, box, renderer, controls;
+  let model, state, box, renderer, controls, gizmo, assembly=false;
+  const thumbs=new Map(), samples=studio();
+  let sampleTarget;
   let wire = false, annotated = false, manual = false, view = 'iso';
   let width=1, height=1, queued=0;
 
@@ -183,7 +188,14 @@ export function createViewer({ getState, onChange, onEnd, onOrbit }) {
     pmrem.dispose();
     const canvas = renderer.domElement;
     host.append(canvas);
-    bindTerminals({canvas, camera, getModel:()=>model, getState,onChange,onEnd});
+    samples.environment=scene.environment;
+    samples.environmentIntensity=scene.environmentIntensity;
+    sampleTarget=new T.WebGLRenderTarget(216,156,{samples:4});
+    sampleTarget.texture.colorSpace=T.SRGBColorSpace;
+    bindTerminals({canvas, camera, getModel:()=>model, getState:()=>assembly ? null : getState(),onChange,onEnd});
+    gizmo=manipulator({scene,camera,canvas,model:()=>model,getState,select,commit,
+      redraw:()=>{if (renderer.shadowMap.enabled) renderer.shadowMap.needsUpdate=true;invalidate();},
+      orbit:{set enabled(v){controls.enabled=v;}}});
     controls = new OrbitControls(camera, canvas);
     controls.zoomSpeed=0.86;
     controls.rotateSpeed=0.82;
@@ -206,18 +218,33 @@ export function createViewer({ getState, onChange, onEnd, onOrbit }) {
 
   function thumbnail(id, params) {
     if (!renderer) return '';
-    const sample=buildModel(id,params);
+    if (thumbs.has(id)) return thumbs.get(id);
+    const sample=buildModel(id,params,'product');
     const cam = new T.PerspectiveCamera(30, 1.4, 0.5, 16000);
     cam.up.set(0,0,1);
     frame(cam,sample,new T.Box3().setFromObject(sample,true).getCenter(vector()),direction(id,'iso'),0.93);
-    scene.add(sample);
-    floor.visible=false;
-    renderer.setSize(154,110,false);
-    renderer.render(scene,cam);
-    const url=renderer.domElement.toDataURL();
-    release(sample);
-    floor.visible=true;
-    renderer.setSize(width,height,false);
+    samples.add(sample);
+    const w=216,h=156;
+    const surface=document.createElement('canvas');
+    surface.width=w;surface.height=h;
+    const ctx=surface.getContext('2d');
+    const pixels=new Uint8Array(w*h*4);
+    const bitmap=ctx.createImageData(w,h);
+    const shadow=renderer.shadowMap.enabled;
+    try {
+      renderer.shadowMap.enabled=false;
+      renderer.setRenderTarget(sampleTarget);
+      renderer.render(samples,cam);
+      renderer.readRenderTargetPixels(sampleTarget,0,0,w,h,pixels);
+    } finally {
+      renderer.setRenderTarget(null);
+      renderer.shadowMap.enabled=shadow;
+      release(sample);
+    }
+    for (let y=0;y<h;y++) bitmap.data.set(pixels.subarray(y*w*4,(y+1)*w*4),(h-1-y)*w*4);
+    ctx.putImageData(bitmap,0,0);
+    const url=surface.toDataURL();
+    thumbs.set(id,url);
     return url;
   }
   function setWire(value) {
@@ -229,7 +256,7 @@ export function createViewer({ getState, onChange, onEnd, onOrbit }) {
     const previousId=state?.id;
     if (model) release(model);
     state=next;
-    model=buildModel(state.id,state.params,state.scheme);
+    model=buildModel(state.id,state.params,state.scheme,state.parts);
     scene.add(model);
     box=new T.Box3().setFromObject(model,true);
     const size=box.getSize(vector());
@@ -245,7 +272,7 @@ export function createViewer({ getState, onChange, onEnd, onOrbit }) {
       renderer.shadowMap.needsUpdate=true;
     }
     floor.scale.setScalar(span*4);
-    floor.position.z=-0.12;
+    floor.position.z=Math.min(0,box.min.z)-0.12;
     if (wire) setWire(true);
     if (reset || previousId!==state.id) fit('iso');
     else if (!manual && !dragging) fit();
@@ -279,7 +306,13 @@ export function createViewer({ getState, onChange, onEnd, onOrbit }) {
     return new Promise(resolve=>output.toBlob(resolve));
   }
   return {
-    thumbnail, update, fit, setWire, screenshot,
+    thumbnail, update, fit, setWire,
+    screenshot:()=>gizmo.clean(screenshot),
+    model:()=>model,
+    selectPart(key,mode,snap) {
+      assembly=!!key;
+      gizmo?.choose(key,mode,snap);
+    },
     annotate(value) {
       annotated=value;
       if (!value) dimensions.replaceChildren();

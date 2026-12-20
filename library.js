@@ -1,4 +1,5 @@
 import { defaults, validate, metrics } from './families.js';
+import { checkParts } from './parts.js';
 
 const prefix = 'ct-design:plan:v1:';
 const $ = id => document.getElementById(id);
@@ -6,12 +7,16 @@ const $ = id => document.getElementById(id);
 // Copy only known fields. Names, timestamps and unrelated URL parameters are private.
 function checked(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('方案格式不正确');
-  const { version = 1, id, params, scheme = 'engineering' } = value;
+  const { version = 1, id, scheme = 'engineering' } = value;
+  let params=value.params;
   if (version !== 1) throw new Error('不支持此方案版本');
   if (scheme !== 'engineering' && scheme !== 'product') throw new Error('无法识别材质配色');
+  if (id==='LC6-10' && params && !('rise' in Object(params))) params={rise:8,...params};
+  if (id==='LC3-10' && params && !('term_stud_sp' in Object(params))) params={term_stud_sp:13,...params};
   const { errors } = validate(id, params);
   if (errors.length) throw new Error(errors[0]);
-  return { id, params: { ...params }, scheme };
+  const parts=checkParts(value.parts);
+  return { id, params: { ...params }, scheme, ...(parts.length?{parts}:{}) };
 }
 
 export function serialize(state) {
@@ -21,7 +26,7 @@ export function serialize(state) {
 export function readLink() {
   const hash = location.hash.slice(1);
   if (!hash) return null;
-  if (hash.length > 2048) throw new Error('方案链接过长');
+  if (hash.length > 16384) throw new Error('方案链接过长');
   const pairs = new URLSearchParams(hash);
   const id = pairs.get('id');
   const params = defaults(id);
@@ -29,23 +34,28 @@ export function readLink() {
   for (const [key, value] of pairs) {
     if (seen.has(key)) throw new Error('方案链接包含重复参数');
     seen.add(key);
-    if (key === 'id' || key === 'scheme') continue;
-    if (!Object.prototype.hasOwnProperty.call(params, key) || !/^-?\d+(?:\.\d+)?$/.test(value)) {
+    if (key === 'id' || key === 'scheme' || key==='parts') continue;
+    if (value.length>15 || !Object.prototype.hasOwnProperty.call(params, key) || !/^-?\d+(?:\.\d+)?$/.test(value)) {
       throw new Error('方案链接包含无效参数');
     }
     params[key] = Number(value);
   }
-  return checked({ id, params, scheme: pairs.get('scheme') ?? 'engineering' });
+  let parts;
+  if (pairs.has('parts')) {
+    try { parts=JSON.parse(pairs.get('parts')); } catch { throw new Error('装配链接格式不正确'); }
+  }
+  return checked({ id, params, scheme: pairs.get('scheme') ?? 'engineering', parts });
 }
 
 export function writeLink(state) {
-  const { id, params, scheme } = checked(state);
+  const { id, params, scheme, parts } = checked(state);
   const original = defaults(id);
   const pairs = new URLSearchParams({ id });
   for (const key of Object.keys(original)) {
     if (params[key] !== original[key]) pairs.set(key, String(params[key]));
   }
   if (scheme !== 'engineering') pairs.set('scheme', scheme);
+  if (parts?.length) pairs.set('parts',JSON.stringify(parts));
   const hash = '#' + pairs.toString().replace(/%2F/g, '/');
   if (location.hash !== hash) {
     // Some browsers disallow history changes on local files and embedded previews.

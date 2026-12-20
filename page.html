@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111820">
-  <meta name="description" content="在线调整三款穿芯式电流互感器的结构、孔径和接线端子，查看三维模型与尺寸，导出 STL、PNG 和参数方案。">
+  <meta name="description" content="在线调整LC、LK、LSY 系列电流互感器的结构、孔径和接线端子，查看三维模型与尺寸，导出 STL、PNG 和参数方案。">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 38'%3E%3Cpath fill='%232889ed' d='M18 1 34 10 34 27 18 36 2 27 2 10Z'/%3E%3Cpath fill='none' stroke='white' stroke-width='3' d='m24.5 14-6.5-3.6-7.5 4.2v8.2L18 27l6.5-3.6'/%3E%3C/svg%3E">
-  <title>互感器设计台 · 穿芯式电流互感器参数化选型</title>
+  <title>互感器设计台 · 中开明泰产品选型与装配</title>
   <style>/* STYLES */</style>
 </head>
 <body>
@@ -17,13 +17,14 @@
       <path d="m2 10 16 9v17L2 27Z" fill="#1965cd"/><path d="M2 10 18 1 34 10 18 19Z" fill="#65bcff"/>
       <path d="m24.5 14-6.5-3.6-7.5 4.2v8.2L18 27l6.5-3.6" stroke="white" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
-    <h1>互感器设计台</h1>
+    <h1>互感器设计台</h1><span class="company">中开明泰</span>
   </div>
   <div class="history">
     <button id="undo" data-icon="undo" title="撤销（⌘ / Ctrl Z）" aria-label="撤销" disabled></button>
     <button id="redo" data-icon="redo" title="重做（⌘ / Ctrl Shift Z）" aria-label="重做" disabled></button>
   </div>
   <nav>
+    <button id="drawing" data-icon="plan" aria-label="三视图" title="预览三视图"><span>三视图</span></button>
     <button id="library" data-icon="folder" aria-label="我的方案" title="我的方案"><span>我的方案</span></button>
     <button id="save" data-icon="save" aria-label="保存方案" title="保存方案"><span>保存方案</span></button>
     <button id="share" data-icon="link" aria-label="复制分享链接" title="复制分享链接"></button>
@@ -32,6 +33,8 @@
       <div id="downloads" class="menu" hidden>
         <button data-export="stl" data-icon="box">三维模型 <small>STL</small></button>
         <button data-export="png" data-icon="image">当前视图 <small>PNG</small></button>
+        <button data-export="svg" data-icon="plan">三视图 <small>SVG</small></button>
+        <button data-export="csv" data-icon="parts">零件明细 <small>CSV</small></button>
         <button data-export="json" data-icon="file">参数方案 <small>JSON</small></button>
       </div>
     </div>
@@ -40,19 +43,23 @@
 <main>
   <aside>
     <div class="templates">
-      <h2>型号模板</h2>
+      <div class="catalog-head"><h2>产品系列</h2><button id="catalog">全部型号 <span id="total"></span><i data-icon="right"></i></button></div>
       <div id="models"></div>
     </div>
-    <div class="section-head"><h2>尺寸参数</h2><button id="reset" data-icon="reset">恢复图纸</button></div>
+    <div class="section-head">
+      <button id="parameters" aria-pressed="true">尺寸参数</button><button id="assemble" aria-pressed="false">零件装配</button>
+      <button id="reset" data-icon="reset" title="恢复该型号默认值及初始装配" aria-label="恢复图纸">恢复</button>
+    </div>
     <div id="groups" role="group" aria-label="参数分组"></div>
     <div id="fields"></div>
+    <div id="assembly" hidden></div>
     <div id="check" role="status"></div>
   </aside>
   <section id="workbench" aria-label="三维工作区">
     <div id="stage">
       <div id="viewport" aria-label="三维模型，拖动旋转，滚轮缩放，右键平移"></div>
       <svg id="dimensions" aria-hidden="true"></svg>
-      <div class="model-title"><div><h2 id="model-id"></h2><span id="edited" hidden>已修改</span></div><p id="model-type"></p></div>
+      <div class="model-title"><div><h2 id="model-id"></h2><span id="edited" hidden>已修改</span></div><p id="model-type"></p><button id="reference" data-icon="file" title="核对手册尺寸"></button></div>
       <div class="tools">
         <div class="drop">
           <button id="view" aria-haspopup="true" aria-expanded="false" title="切换视角" data-icon="box"><span>等轴测</span><i data-icon="chevron"></i></button>
@@ -68,15 +75,15 @@
       <canvas id="axes" width="192" height="192" aria-hidden="true"></canvas>
       <div id="finish" role="group" aria-label="材质配色">
         <button data-scheme="engineering" aria-pressed="true"><b></b>工程灰</button>
-        <button data-scheme="product" aria-pressed="false"><b></b>实物红</button>
+        <button data-scheme="product" aria-pressed="false"><b></b>实物色</button>
       </div>
       <div class="gestures"><i data-icon="mouse"></i>左键旋转 <em></em> 右键平移 <em></em> 滚轮缩放</div>
       <div id="viewer-error" hidden>无法启动三维预览，请在支持 WebGL 2 的浏览器中打开。仍可编辑并导出参数方案。</div>
     </div>
     <div id="stats">
-      <div><span data-icon="bounds">包络尺寸 <small> X × Y × Z</small></span><strong id="size">—</strong> mm</div>
+      <div><span data-icon="bounds"><span id="body-label">主体尺寸</span></span><strong id="body-size">—</strong> mm</div>
       <div><span data-icon="aperture">穿芯孔</span><strong id="opening">—</strong> mm</div>
-      <div><span data-icon="box">体积</span><strong id="volume">—</strong> cm³</div>
+      <div id="envelope"><span data-icon="box"><span id="bounds-label">装配包络</span> <small>X × Y × Z</small></span><strong id="size">—</strong> mm</div>
       <div title="按等效密度 3.5 g/cm³ 估算，仅供选型参考"><span data-icon="weight">估重<button id="about" data-icon="info" title="查看估算方式与底面高度" aria-label="查看估算方式与底面高度"></button></span><strong id="weight">—</strong> kg</div>
     </div>
   </section>

@@ -1,45 +1,18 @@
+import { lcFamilies, validateLC, metricsLC } from './lc.js';
+import { lkFamilies, validateLK, metricsLK } from './lk.js';
+import { lsyFamilies, validateLSY, metricsLSY } from './lsy.js';
+
+export const seriesNames = { LC: '穿芯式', LK: '开启式', LSY: '三相一体式', BH: '原版模板' };
+
 // Lengths are in mm, angles in degrees. A terminal radius of 0 selects the drawing's automatic offset.
 function field(key, label, group, value, min, max, step = 1, unit = 'mm') {
   return { key, label, group, value, min, max, step, unit };
 }
 
 export const families = [
+  ...lcFamilies, ...lkFamilies, ...lsyFamilies,
   {
-    id: 'LC6-10',
-    name: 'LC6-10',
-    description: '带底板 · 圆形穿芯',
-    fields: [
-      field('D_out', '环体外径', '选型', 100, 60, 320),
-      field('D_in', '穿芯孔径', '选型', 45, 20, 260),
-      field('W_ax', '轴向厚度', '选型', 85, 20, 220),
-      field('H_core', '环心高度', '选型', 71, 40, 340),
-      field('plate_L', '底板长', '选型', 118, 60, 420),
-      field('plate_W', '底板宽', '选型', 36, 20, 220),
-      field('pitch_X', '安装孔距', '选型', 95, 30, 400),
-      field('plate_t', '底板厚', '结构', 4, 2, 16, 0.5),
-      field('neck_w_bot', '颈部底宽', '结构', 36, 20, 160),
-      field('neck_t', '颈部厚度', '结构', 36, 10, 120),
-      field('term_az', '端子方位角', '端子', 50, 10, 170, 1, '°'),
-      field('term_rc', '端子径向半径', '端子', 0, 0, 120, 0.5),
-      field('term_tilt', '端子倾角', '端子', 60, 0, 90, 1, '°'),
-      field('term_stud_sp', '接线柱中心距', '端子', 13, 4, 24, 0.5),
-    ],
-  },
-  {
-    id: 'LC3-10',
-    name: 'LC3-10',
-    description: '无底板 · 圆形穿芯',
-    fields: [
-      field('D_out', '环体外径', '选型', 110, 60, 340),
-      field('D_in', '穿芯孔径', '选型', 50, 20, 280),
-      field('W_ax', '轴向厚度', '选型', 55, 20, 240),
-      field('baseZ', '环底悬空', '结构', 4, 0, 30),
-      field('term_az0', '端子方位角', '端子', 90, 0, 180, 1, '°'),
-      field('term_rc0', '端子径向半径', '端子', 0, 0, 140, 0.5),
-      field('term_up', '端子朝向', '端子', 1, -1, 1, 2, ''),
-    ],
-  },
-  {
+    series: 'BH', note: '保留的旧版模型，未在厂家手册中查到该型号。',
     id: 'BH8-0.66/100',
     name: 'BH8-0.66/100',
     description: '低压 · 矩形穿芯',
@@ -60,7 +33,7 @@ export const families = [
 ];
 
 const byId = new Map(families.map(f => [f.id, f]));
-const radians = degrees => degrees * Math.PI / 180;
+export const getFamily = id => byId.get(id);
 
 export function defaults(id) {
   const family = byId.get(id);
@@ -85,56 +58,16 @@ export function validate(id, p) {
       errors.push(`${label}需要有效数字`);
     } else if (value < min || value > max) {
       errors.push(`${label}应在 ${min}–${max}${unit ? ' ' + unit : ''} 之间`);
-    } else if (!Number.isInteger((value - min) / step)) {
+    } else if (Math.abs((value - min) / step - Math.round((value-min)/step)) > 1e-7) {
       errors.push(key === 'term_up' ? '端子朝向只允许上方或下方' : `${label}的调整步长为 ${step} ${unit}`);
     }
   }
   if (!errors.length) {
-    if (id === 'BH8-0.66/100') checkHousing(p, errors, warnings);
-    else checkRing(id, p, errors, warnings);
+    const check={LC:validateLC,LK:validateLK,LSY:validateLSY}[family.series];
+    if (check) check(id,p,errors,warnings);
+    else checkHousing(p,errors,warnings);
   }
   return { errors, warnings };
-}
-
-function checkRing(id, p, errors, warnings) {
-  const R = p.D_out / 2;
-  const r = p.D_in / 2;
-  const base = id === 'LC6-10';
-  if (r >= R) errors.push('穿芯孔径必须小于环体外径');
-  else if (R - r < 5) errors.push('环体单边壁厚不能小于 5 mm');
-  if (base) {
-    const gap = p.H_core - R - p.plate_t;
-    if (gap < 0) errors.push('环体与底板重叠，请增大环心高度或减小外径');
-    else if (gap < 15) warnings.push('环底到板面的净高不足 15 mm');
-    if (p.pitch_X >= p.plate_L - 8) errors.push('底板长与安装孔距之差须大于 8 mm');
-    if (p.plate_W >= p.plate_L) warnings.push('底板宽不小于板长，请确认朝向');
-    if (p.neck_t > p.plate_W || p.neck_w_bot > p.plate_L) warnings.push('颈部伸出底板，请核对支撑尺寸');
-    if (p.term_stud_sp < 11) errors.push('接线柱中心距不能小于柱头直径 11 mm');
-    else if (p.term_stud_sp > 19) warnings.push('接线柱头伸出端子座边缘');
-  } else if (R - r > 60) warnings.push('壁厚超过该型号常用范围');
-  if (errors.length) return;
-
-  // Project the ring centre into the 30 × 16 terminal's local axes.
-  const rc = base ? p.term_rc || r + 12 : p.term_rc0 || r + 16;
-  if (rc <= r || rc >= R) {
-    errors.push('端子中心需位于环壁内，请调整端子径向半径或环体尺寸');
-    return;
-  }
-  const angle = radians(base ? p.term_az : p.term_az0);
-  const tilt = radians(base ? p.term_tilt : 0);
-  const y = rc * Math.cos(angle);
-  const z = rc * Math.sin(angle) * (base ? -1 : p.term_up);
-  const c = Math.cos(tilt);
-  const s = Math.sin(tilt);
-  if (base && Math.abs(y) < 15 * c + 8 * s) {
-    errors.push('两侧端子座重叠，请调整方位角或径向半径');
-  }
-  const u = Math.abs(y * c + z * s);
-  const v = Math.abs(z * c - y * s);
-  if (Math.hypot(Math.max(0, u - 15), Math.max(0, v - 8)) < r - 1e-8) {
-    warnings.push('端子座侵入穿芯孔的投影范围');
-  }
-  if (Math.hypot(u + 15, v + 8) > R + 1e-8) warnings.push('端子座局部伸出环体外缘');
 }
 
 function checkHousing(p, errors, warnings) {
@@ -176,6 +109,8 @@ function checkHousing(p, errors, warnings) {
 export function metrics(id, p) {
   const { errors } = validate(id, p);
   if (errors.length) throw new RangeError(errors[0]);
+  const estimate={LC:metricsLC,LK:metricsLK,LSY:metricsLSY}[getFamily(id).series];
+  if (estimate) return estimate(id,p);
   const pi = Math.PI;
   let mm3, opening;
   if (id === 'BH8-0.66/100') {
@@ -185,18 +120,6 @@ export function metrics(id, p) {
     opening = `${w} × ${h}`;
     mm3 = (W * H - w * h - 4 * pi * 16 - 2 * 12 * 5) * THK
       + boxW * boxD * 5 + 2 * pi * 25 * 2.4;
-  } else {
-    const R = p.D_out / 2;
-    const r = p.D_in / 2;
-    const terminal = 30 * 16 * 7 + 8 * 16 * 5 + pi * 6.25 * 3 - 2 * pi * 6.25 * 6 - pi * 2.25 * 7;
-    opening = `Ø${p.D_in}`;
-    mm3 = pi * (R * R - r * r) * p.W_ax + (id === 'LC6-10' ? 2 : 1) * terminal;
-    if (id === 'LC6-10') {
-      const shoulder = Math.min(28, R * 0.985);
-      const height = Math.max(p.H_core - Math.sqrt(Math.max(R * R - shoulder * shoulder, 1)) - p.plate_t, 0);
-      mm3 += (p.plate_L * p.plate_W - 2 * pi * 3.3 * 3.3) * p.plate_t
-        + (p.neck_w_bot / 2 + shoulder) / 2 * height * p.neck_t;
-    }
   }
   const volume = mm3 / 1000;
   return { volume, weight: volume * 3.5 / 1000, opening };

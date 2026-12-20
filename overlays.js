@@ -1,16 +1,18 @@
 import * as THREE from 'three';
+import { terminalRadius } from './lc.js';
 import { families, validate } from './families.js';
+import { splitOpen } from './parts.js';
 
 const { clamp, radToDeg } = THREE.MathUtils;
 
 // A radius of zero follows the bore. Keep that setting for an angular drag.
 function terminalParams(drag, p, point) {
-  const pair = drag.id === 'LC6-10';
+  const pair = p.term_az !== undefined;
   const y = point.y * drag.side;
-  const z = point.z - (pair ? p.H_core : p.baseZ + p.D_out / 2);
+  const z = point.z - (p.H_core ?? (p.baseZ || 0) + p.D_out / 2);
   const radius = pair ? 'term_rc' : 'term_rc0';
   const angle = pair ? 'term_az' : 'term_az0';
-  const auto = p.D_in / 2 + (pair ? 12 : 16);
+  const auto = terminalRadius(drag.id, {...p,[radius]:0});
   const rc = clamp(Math.round(Math.hypot(y, z) * 2) / 2, p.D_in / 2 + 0.5,
     Math.min(p.D_out / 2 - 0.5, drag.maxRadius));
   const az = Math.round(radToDeg(Math.atan2(pair ? Math.max(0, -z) : Math.abs(z), y)));
@@ -46,7 +48,7 @@ export function bindTerminals({ canvas, camera, getModel, getState, onChange, on
     const hit = raycaster.intersectObject(model, true)[0];
     let node = hit?.object;
     while (node && !node.userData.terminal) node = node.parent;
-    if (node) return { node, hit, state };
+    if (node && !state.parts?.some(r=>r.key===node.userData.partKey)) return { node, hit, state };
   }
 
   function consume(event) {
@@ -61,7 +63,7 @@ export function bindTerminals({ canvas, camera, getModel, getState, onChange, on
     if (!picked) return;
     consume(event);
     const { node, hit, state: { id, params } } = picked;
-    const radius = id === 'LC6-10' ? 'term_rc' : 'term_rc0';
+    const radius = params.term_az !== undefined ? 'term_rc' : 'term_rc0';
     const fields = families.find(f => f.id === id).fields;
     canvas.setPointerCapture(event.pointerId);
     // Keep the grabbed point under the pointer and retain no mesh references.
@@ -204,8 +206,14 @@ export function drawDimensions(svg, camera, state, box, width, height) {
       const text = number(x2 - x1) + ' × ' + number(p.H - p.WIN_T - p.WIN_B);
       add(dimension(project(new THREE.Vector3(x1, y, z)), project(new THREE.Vector3(x2, y, z)), text, 0, 0));
     }
-  } else if (Math.abs(eye.x) > 0.35) {
-    const x = Math.sign(eye.x) * p.W_ax / 2, z = p.H_core ?? p.baseZ + p.D_out / 2;
+  } else if (state.id.startsWith('LSY')) {
+    if (Math.abs(eye.y)>0.35) {
+      const y=Math.sign(eye.y)*p.THK/2, z=p.axisZ, r=(p.D_in ?? p.winW)/2;
+      if (Number.isFinite(r)) add(dimension(project(new THREE.Vector3(-r,y,z)),project(new THREE.Vector3(r,y,z)),
+        p.D_in ? 'Ø'+number(p.D_in) : number(p.winW)+' × '+number(p.winH),0,0));
+    }
+  } else if (Math.abs(eye.x) > 0.35 && !splitOpen(state)) {
+    const x = Math.sign(eye.x) * p.W_ax / 2, z = p.H_core ?? (p.baseZ || 0) + p.D_out / 2;
     const left = project(new THREE.Vector3(x, -p.D_in / 2, z));
     const right = project(new THREE.Vector3(x, p.D_in / 2, z));
     add(dimension(left, right, 'Ø' + number(p.D_in), 0, 0));

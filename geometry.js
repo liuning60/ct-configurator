@@ -1,3 +1,7 @@
+import { buildLC } from './lc.js';
+import { buildLK } from './lk.js';
+import { buildLSY } from './lsy.js';
+import { applyAssembly } from './parts.js';
 import * as THREE from 'three';
 
 // Millimetres, Z up. Local XY sketches face +Z, +X (LC), or −Y (BH).
@@ -6,7 +10,6 @@ const frontLC = new THREE.Matrix4().makeBasis(
 );
 const frontBH = new THREE.Matrix4().makeRotationX(Math.PI / 2);
 const tau = 2 * Math.PI;
-const radians = degrees => degrees * Math.PI / 180;
 
 function materials(product) {
   const finish = (color, roughness, metalness = 0.06) =>
@@ -175,65 +178,6 @@ function fastenerPair(parent, mat, pitch, z, diameter, depth) {
   parent.add(head, other);
 }
 
-function terminals(root, mat, p, zc, r, mounted) {
-  const radius = mounted ? p.term_rc || r + 12 : p.term_rc0 || r + 16;
-  const angle = radians(mounted ? p.term_az : p.term_az0);
-  const g = new THREE.Group();
-  g.name = mounted ? '端子座' : '端子排';
-  g.userData = { terminal: true, side: 1 };
-  g.position.set(p.W_ax / 2, radius * Math.cos(angle),
-    zc + (mounted ? -1 : p.term_up) * radius * Math.sin(angle));
-  g.rotation.x = mounted ? radians(p.term_tilt) : 0;
-  root.add(g);
-  const face = new THREE.Group();
-  face.setRotationFromMatrix(frontLC);
-  g.add(face);
-  mesh(face, '端子底座', solid(rectangle(29, 15, 2), 6, 0.5), mat.phenolic, 0, 0, 3);
-  mesh(face, '隔片', solid(rectangle(1.8, 13.4, 0.7), 3.2, 0.22), mat.phenolic, 0, 0, 7.6);
-  fastenerPair(face, mat, mounted ? p.term_stud_sp : 13, 6, 11, 4);
-  if (mounted) {
-    const mirrored = g.clone();
-    mirrored.userData.side = -1;
-    mirrored.position.y *= -1;
-    mirrored.rotation.x *= -1;
-    root.add(mirrored);
-  }
-}
-
-function pedestal(root, mat, p, R) {
-  const { plate_L: length, plate_W: width, plate_t: t, neck_w_bot, neck_t, H_core } = p;
-  const bevel = 0.35;
-  const plate = rectangle(width - bevel * 2, length - bevel * 2, 1.6);
-  for (const sign of [-1, 1]) hole(plate, 0, sign * p.pitch_X / 2, 3.3 + bevel);
-  mesh(root, '底板', solid(plate, t, bevel, 24), mat.base, 0, 0, t / 2);
-
-  // Trace only the support below the cylindrical wall, not a second ring.
-  const half = neck_w_bot / 2;
-  const height = H_core - t;
-  const angle = Math.atan2(-height, half) + Math.acos(Math.min(1, R / Math.hypot(half, height)));
-  const profile = new THREE.Shape();
-  profile.moveTo(-half, t);
-  profile.lineTo(half, t);
-  profile.lineTo(R * Math.cos(angle), H_core + R * Math.sin(angle));
-  profile.absarc(0, H_core, R, angle, -Math.PI - angle, true);
-  profile.closePath();
-  mesh(root, '颈部', solid(profile, neck_t, 0, 36).applyMatrix4(frontLC), mat.resin);
-}
-
-function buildLC(root, mat, id, p) {
-  const mounted = id === 'LC6-10';
-  const R = p.D_out / 2, r = p.D_in / 2;
-  const zc = mounted ? p.H_core : R + p.baseZ;
-  const casting = mesh(root, '环体', annularCasting(R, r, p.W_ax), mat.resin, 0, 0, zc);
-  const height = Math.min(11, (R - r) * 0.4);
-  const labelRadius = (R + r) / 2;
-  const chord = 2 * Math.sqrt(Math.max(0, (R - 2) ** 2 - (labelRadius + height / 2) ** 2));
-  nameplate(casting, id, p.W_ax / 2, mounted ? labelRadius : -p.term_up * labelRadius,
-    Math.min(chord, 3.3 * height), height, 'x');
-  if (mounted) pedestal(root, mat, p, R);
-  terminals(root, mat, p, zc, r, mounted);
-}
-
 function buildBH(root, mat, id, p) {
   const { W, H, THK, WIN_L, WIN_R, WIN_T, WIN_B, P, boxW, boxD, m6cc } = p;
   const hw = W / 2, hh = H / 2;
@@ -279,13 +223,17 @@ function buildBH(root, mat, id, p) {
   fastenerPair(root, mat, m6cc, H + 2.6, 10, 2.4);
 }
 
-export function buildModel(id, p, scheme = 'engineering') {
+export function buildModel(id, p, scheme = 'engineering', parts = []) {
   const root = new THREE.Group();
   const mat = materials(scheme === 'product');
   root.name = id;
-  if (id === 'LC6-10' || id === 'LC3-10') buildLC(root, mat, id, p);
+  const kit = {mesh,rectangle,hole,solid,fastenerPair,frontLC,frontBH,annularCasting,nameplate,product:scheme==='product'};
+  if (id.startsWith('LC')) buildLC(root, mat, id, p, kit);
+  else if (id.startsWith('LK')) buildLK(root, mat, id, p, kit);
+  else if (id.startsWith('LSY')) buildLSY(root, mat, id, p, kit);
   else if (id === 'BH8-0.66/100') buildBH(root, mat, id, p);
   else throw new RangeError('未识别的互感器型号');
+  applyAssembly(root,mat,p,kit,parts);
   root.updateMatrixWorld(true);
   return root;
 }

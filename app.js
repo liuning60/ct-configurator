@@ -1,3 +1,6 @@
+import { initCatalog, reference, assemblyPanel } from './panels.js';
+import { checkParts, csvParts, displayBounds } from './parts.js';
+import { drawingSvg } from './drawing.js';
 import { families, defaults, validate, metrics } from './families.js';
 import { createViewer } from './viewer.js';
 import { initLibrary, serialize, readLink, writeLink, showDialog } from './library.js';
@@ -7,11 +10,12 @@ const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
 const pressed = (node,value) => node.setAttribute('aria-pressed',String(value));
 const format = value => String(Math.round(value*100)/100);
-const fresh = id => ({ id, params:defaults(id), scheme:'engineering' });
+const fresh = id => ({ id, params:defaults(id), scheme:'product' });
 const family = () => families.find(f=>f.id===state.id);
 const drafts = new Map();
 const back = [], forward = [];
-let state = fresh(families[0].id), draft = state.params;
+let state = fresh('LC6-10'), draft = state.params;
+let assembly=false;
 let group='选型', invalid=false, editing=null, timer, frame, bottom=0, dragging=false;
 decorate();
 
@@ -41,6 +45,8 @@ function setViewLabel(view) {
 
 const viewer = createViewer({
   getState:()=>invalid ? null : state,
+  select:key=>panel.draw(key),
+  commit:record=>panel.change(record),
   onOrbit:()=>setViewLabel(null),
   onChange:partial=>{
     dragging=true;
@@ -58,10 +64,17 @@ function refreshModel(reset=false) {
   const {id,params}=state;
   const report=viewer.update(state,reset,dragging);
   bottom=report.bottom;
+  const separated=displayBounds(state);
+  $('bounds-label').textContent=separated?'展示范围':'装配包络';
+  $('envelope').title=separated?'含分开展示的零件和间隙，不代表安装尺寸':'包含示意零件外伸量，按 X、Y、Z 排列';
   $('size').textContent=report.size.map(format).join(' × ');
+  $('body-label').textContent=params.W_ax?'环体外径 × 厚度':'壳体宽 × 高 × 厚';
+  $('body-size').textContent=params.W_ax?'Ø'+params.D_out+' × '+params.W_ax:[params.W,params.H,params.THK].join(' × ');
   const {volume,weight,opening}=metrics(id,params);
-  $('volume').textContent=volume.toFixed(1);
-  $('weight').textContent=weight.toFixed(2);
+  const extra=state.parts?.some(p=>p.kind || p.removed) || params.hood_count;
+  $('weight').parentNode.title=extra?'已增删零件，暂不估算':'估算体积 '+volume.toFixed(1)+' cm³。按假定密度 3.5 g/cm³ 估重，仅供参考。';
+  $('weight').textContent=extra?'—':weight.toFixed(2);
+  if (assembly) panel.draw(reset?null:undefined);
   $('opening').textContent=opening;
   if (reset) setViewLabel('iso');
 }
@@ -75,9 +88,12 @@ function checkForm() {
   invalid=errors.length>0;
   const el=$('check');
   el.className=invalid ? 'error' : warnings.length ? 'warn' : '';
-  el.innerHTML=icon(el.className ? 'info' : 'check');
+  const custom=state.parts?.length;
+  const modified=family().fields.some(f=>f.value!==state.params[f.key]);
+  el.innerHTML=icon(el.className || custom ? 'info' : 'check');
   const message=document.createElement('span');
-  message.textContent=invalid ? errors[0] : warnings.length ? warnings.join('。') : '尺寸校验通过';
+  message.textContent=invalid ? errors[0] : warnings.length ? warnings.join('。') : custom ? '自定义装配 · 请复核零件干涉'
+    : !family().page ? '旧版模板 · 手册未收录' : modified ? '自定义参数 · 几何校验通过' : '按手册建模 · 点击图号核对尺寸';
   el.append(message);
   if (invalid) {
     const revert=document.createElement('button');
@@ -86,10 +102,10 @@ function checkForm() {
     revert.onclick=revertDraft;
     el.append(revert);
   }
-  for (const btn of [$('save'),$('share'),$('export'),...all('[data-scheme]')]) btn.disabled=invalid;
+  for (const btn of [$('drawing'),$('assemble'),$('save'),$('share'),$('export'),...all('[data-scheme]')]) btn.disabled=invalid;
   $('undo').disabled=!invalid && !back.length;
   $('redo').disabled=invalid || !forward.length;
-  $('edited').hidden=family().fields.every(f=>f.value===state.params[f.key]);
+  $('edited').hidden=!custom && !modified;
   return !invalid;
 }
 
@@ -124,6 +140,10 @@ function snapshot() {
 // Invalid drafts remain editable. History, output files and geometry use only accepted states.
 function editParams(partial,key,source) {
   if (editing!==key) endEdit();
+  if (key==='W_ax' && state.params.neck_t===state.params.W_ax && Number.isFinite(partial.W_ax)) {
+    // A full-depth support follows the casting, unless separately customised.
+    if (partial.W_ax>=20 && partial.W_ax<=240) partial.neck_t=partial.W_ax;
+  }
   draft={...draft,...partial};
   const ok=checkForm();
   if (ok && Object.keys(draft).some(k=>state.params[k]!==draft[k])) {
@@ -152,22 +172,33 @@ function makeFields() {
     const container=document.createElement('div');
     container.className='field';
     const attrs='min="'+min+'" max="'+max+'" step="'+step+'"';
-    const control=key==='term_up'
+    const dropdown=key==='term_up' || key==='hood_count';
+    const control=key==='hood_count'
+      ? '<select id="value-hood_count"><option value="0">不选配</option><option value="1">显示护罩</option></select>'
+      : key==='term_up'
       ? '<select id="value-term_up"><option value="1">上方</option><option value="-1">下方</option></select>'
       : '<div class="value"><input id="value-'+key+'" type="number" inputmode="decimal" '+attrs+'><span>'+unit+'</span></div>';
     container.innerHTML='<div class="row"><label for="value-'+key+'">'+label+'</label>'+control+'</div>';
     const input=container.querySelector('input,select');
     input.setAttribute('aria-label',label);
     input.value=draft[key];
-    input.title='图纸值 '+value+' '+unit+'　范围 '+min+'–'+max;
-    input.oninput=()=>editParams({[key]:key==='term_up' ? Number(input.value) : input.valueAsNumber},key,input);
+    const ref=family().refKeys?.includes(key);
+    if (!ref || spec.formula) {
+      const tag=document.createElement('small');
+      tag.className='approx';
+      tag.textContent=spec.formula?'推算':'示意';
+      if (spec.formula) tag.title='按手册标注 '+spec.formula+' = '+value+' mm';
+      container.querySelector('label').append(tag);
+    }
+    input.title=(spec.formula?'按手册推算 '+spec.formula+' = ':ref?'手册值 ':'示意值 ')+value+' '+unit+'　范围 '+min+'–'+max;
+    input.oninput=()=>editParams({[key]:dropdown ? Number(input.value) : input.valueAsNumber},key,input);
     input.onchange=endEdit;
     input.onblur=endEdit;
     input.onkeydown=e=>{
       if (e.key==='Enter') {e.preventDefault();input.blur();}
       if (e.key==='Escape') {e.preventDefault();revertDraft();input.blur();}
     };
-    if (key!=='term_up') {
+    if (!dropdown) {
       const slider=document.createElement('input');
       Object.assign(slider,{type:'range',min,max,step,value:draft[key]});
       slider.setAttribute('aria-label',label+'滑块');
@@ -178,7 +209,7 @@ function makeFields() {
     }
     panel.append(container);
   }
-  if (group==='端子') {
+  if (group==='端子' && family().series==='LC') {
     const tip=document.createElement('p');
     tip.className='field-tip';
     tip.textContent='在模型正面拖动端子可调节位置。径向半径设为 0 时，随穿芯孔径自动调整。';
@@ -196,7 +227,10 @@ function display(next,tab='选型',reset=true) {
   $('model-id').textContent=state.id;
   $('model-type').textContent=family().description;
   for (const btn of all('[data-scheme]')) pressed(btn,btn.dataset.scheme===state.scheme);
-  for (const btn of all('.template')) pressed(btn,btn.dataset.id===state.id);
+  markCatalog(family());
+  if ($('reference').lastChild?.nodeType===3) $('reference').lastChild.remove();
+  $('reference').append(family().page?family().drawing+'  ·  P'+family().page:'旧版模板');
+  if (!family().fields.some(f=>f.group===group)) group='选型';
   $('groups').replaceChildren();
   for (const title of new Set(family().fields.map(f=>f.group))) {
     const item=document.createElement('button');
@@ -230,29 +264,41 @@ function goHistory(from,to) {
 }
 $('undo').onclick=()=>goHistory(back,forward);
 $('redo').onclick=()=>goHistory(forward,back);
-$('reset').onclick=()=>load({...state,params:defaults(state.id)},group,true);
+$('reset').onclick=()=>load({...fresh(state.id),scheme:state.scheme},group,true);
+$('reference').onclick=()=>reference(state);
 
-for (const f of families) {
-  const btn=document.createElement('button');
-  btn.className='template';
-  btn.dataset.id=f.id;
-  btn.title=f.description;
-  const src=viewer.thumbnail(f.id,defaults(f.id));
-  if (src) {
-    const img=document.createElement('img');
-    img.alt='';
-    img.src=src;
-    btn.append(img);
-  }
-  const name=document.createElement('span');
-  name.textContent=f.name;
-  btn.append(name);
-  btn.onclick=()=>{
-    if (f.id===state.id) return;
-    load(drafts.get(f.id) || {...fresh(f.id),scheme:state.scheme});
-  };
-  $('models').append(btn);
+const panel=assemblyPanel({
+  get:()=>state,viewer,notify,
+  save:edits=>{
+    try {
+      const parts=checkParts(edits);
+      endEdit();
+      const next={...state,parts};
+      if (serialize(next)!==serialize(state)) snapshot();
+      state=next;
+      checkForm();
+      refreshModel();
+      writeLink(state);
+      return true;
+    } catch(error) {notify(error.message);return false;}
+  },
+});
+function switchPanel(active) {
+  if (invalid) return;
+  endEdit();
+  assembly=active;
+  pressed($('parameters'),!active);
+  pressed($('assemble'),active);
+  $('assembly').hidden=!active;
+  $('fields').hidden=active;
+  $('groups').hidden=active;
+  panel.draw();
 }
+$('assemble').onclick=()=>switchPanel(true);
+$('parameters').onclick=()=>switchPanel(false);
+const markCatalog=initCatalog(viewer,id=>{
+  if (id!==state.id) load(drafts.get(id)||{...fresh(id),scheme:state.scheme});
+},()=>state);
 for (const btn of all('[data-scheme]')) {
   btn.onclick=()=>{
     if (invalid || state.scheme===btn.dataset.scheme) return;
@@ -318,10 +364,22 @@ toggle('expand',on=>{
 
 $('about').onclick=()=>{
   const body=showDialog('尺寸与估重说明',
-    '<p></p><p>包络尺寸包含底板、接线盒和端子等外伸结构。体积沿用图纸的简化公式，估重按等效密度 3.5 g/cm³ 换算。</p>'+
+    '<p></p><p>包络尺寸包含底板、接线盒和端子等外伸结构。体积按简化几何估算，估重按假定密度 3.5 g/cm³ 换算。两项均为估算，手册未提供这些数值。增删零件后暂停估算。</p>'+
     '<p>以上数据用于选型参考。STL 按毫米导出装配体网格，未做实体合并。生产前请按正式图纸复核。</p>');
-  body.querySelector('p').textContent='模型最低点距基准面 '+format(bottom)+' mm。';
+  const report=metrics(state.id,state.params);
+  const volume=$('weight').textContent==='—'?'自定义零件与选配件未纳入估算。':'估算体积 '+report.volume.toFixed(1)+' cm³。';
+  body.querySelector('p').textContent='模型最低点距基准面 '+format(bottom)+' mm。'+volume;
 };
+
+function previewDrawing() {
+  if (invalid) return;
+  if (frame) refreshModel();
+  const sheet=drawingSvg(viewer.model(),state);
+  const body=showDialog(state.id+' · 三视图','<div class="sheet">'+sheet+'</div><div class="actions"><button id="print-sheet">打印 / 保存 PDF</button><button class="primary" id="save-sheet">下载 SVG</button></div>');
+  body.querySelector('#print-sheet').onclick=()=>window.print();
+  body.querySelector('#save-sheet').onclick=()=>document.querySelector('[data-export="svg"]').click();
+}
+$('drawing').onclick=previewDrawing;
 
 for (const btn of all('[data-export]')) btn.onclick=async()=>{
   if (invalid) return;
@@ -330,6 +388,8 @@ for (const btn of all('[data-export]')) btn.onclick=async()=>{
   try {
     if (frame) refreshModel();
     const data=type==='json' ? new Blob([serialize(state)],{type:'application/json'})
+      : type==='csv' ? new Blob([csvParts(viewer.model())],{type:'text/csv;charset=utf-8'})
+      : type==='svg' ? new Blob([drawingSvg(viewer.model(),state)],{type:'image/svg+xml'})
       : type==='stl' ? viewer.stl() : await viewer.screenshot();
     const link=document.createElement('a');
     link.download=name;
@@ -343,7 +403,7 @@ for (const btn of all('[data-export]')) btn.onclick=async()=>{
 
 initLibrary({get:()=>state,load,notify});
 function fromLink() {
-  try {return readLink() || fresh(families[0].id);}
+  try {return readLink() || fresh('LC6-10');}
   catch (error) {notify(error.message+'，已保留当前模型');return state;}
 }
 display(fromLink());

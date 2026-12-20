@@ -6,8 +6,8 @@ import { buildModel } from '../geometry.js';
 
 const LC6 = 'LC6-10', LC3 = 'LC3-10', BH8 = 'BH8-0.66/100';
 const bounds = {
-  [LC6]: [[-42.5, -59, 0], [52.5, 59, 121]],
-  [LC3]: [[-27.5, -55, 4], [37.5, 55, 114]],
+  [LC6]: [[-42.5, -59, 0], [52.5, 59, 119]],
+  [LC3]: [[-27.5, -55, 0], [37.5, 55, 110]],
   [BH8]: [[-70.5, -25, 0], [70.5, 25, 112]],
 };
 
@@ -66,7 +66,7 @@ function checkMeshes(model, checkEdges = false) {
   return triangles;
 }
 
-function checkSTL(model, triangles) {
+function checkSTL(model, triangles, sourceBox) {
   const data = new STLExporter().parse(model, { binary: true });
   assert.equal(data.getUint32(80, true), triangles);
   assert.equal(data.byteLength, 84 + 50 * triangles);
@@ -79,7 +79,10 @@ function checkSTL(model, triangles) {
       if (i !== face) box.expandByPoint(vertex);
     }
   }
-  checkBounds(box, bounds[model.name], model.name + ' STL');
+  // For the rest of the catalogue, compare exported float32 vertices with
+  // their world-space bounds. Drawing dimensions are tested per series.
+  const expected = bounds[model.name] ?? [sourceBox.min, sourceBox.max].map(v => v.toArray().map(Math.fround));
+  checkBounds(box, expected, model.name + ' STL');
 }
 
 function hit(object, from, direction) {
@@ -106,17 +109,21 @@ function checkTerminals(id, model, p) {
   assert.equal(hit(model, [200, 0, zc + p.D_in / 2 + 0.5], [-1, 0, 0]), true);
 }
 
-for (const { id, fields } of families) {
+for (const { id, fields, series } of families) {
   const p = defaults(id);
   const model = buildModel(id, p);
-  checkBounds(new THREE.Box3().setFromObject(model, true), bounds[id], id);
-  checkSTL(model, checkMeshes(model, true));
-  if (id !== BH8) checkTerminals(id, model, p);
+  const box = new THREE.Box3().setFromObject(model, true);
+  assert.equal(model.name, id);
+  checkSTL(model, checkMeshes(model, series === 'LC' || id === BH8), box);
+  if (!bounds[id]) continue;
+  checkBounds(box, bounds[id], id);
+  if (id === LC6 || id === LC3) checkTerminals(id, model, p);
   if (id === LC6) {
     const plate = model.getObjectByName('底板');
     for (const side of [-1, 1]) {
       assert.equal(hit(plate, [0, side * 47.5, 10], [0, 0, -1]), false);
-      assert.equal(hit(plate, [4, side * 47.5, 10], [0, 0, -1]), true);
+      assert.equal(hit(plate, [5.4, side * 47.5, 10], [0, 0, -1]), false);
+      assert.equal(hit(plate, [5.6, side * 47.5, 10], [0, 0, -1]), true);
     }
   }
   for (const { key, min, max } of fields) {
@@ -129,7 +136,7 @@ for (const { id, fields } of families) {
 
 for (const [id, moved] of [
   [LC6, { term_az: 35, term_rc: 36.5, term_tilt: 25 }],
-  [LC3, { term_az0: 124, term_rc0: 39.5, term_up: -1 }],
+  [LC3, { term_az0: 124, term_rc0: 39.5, term_up: 1 }],
 ]) {
   const p = { ...defaults(id), ...moved };
   assert.deepEqual(validate(id, p).errors, []);
@@ -152,4 +159,4 @@ for (const x of [-58.5, 58.5]) {
 }
 const wider = buildModel(BH8, { ...defaults(BH8), W: 140 });
 checkBounds(new THREE.Box3().setFromObject(wider, true), [[-76, -25, 0], [76, 25, 112]], 'BH8 resize');
-console.log('Passed model bounds, finite geometry, default part edges, through-holes, terminal placement and binary STL checks.');
+console.log(`Passed ${families.length} finite model and STL checks, LC/BH part edges and selected bounds, holes and terminal tests.`);
