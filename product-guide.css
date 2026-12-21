@@ -1,0 +1,61 @@
+#modal:has(.product-guide){width:850px;max-width:96vw;max-height:94dvh;scrollbar-width:thin}
+#modal:has(.product-guide) #dialog-body{padding-top:2px}
+.product-guide{font-size:.86rem;line-height:1.6}
+.guide-maker,.guide-note{font-size:.79rem;color:#a8bbcd}
+.guide-series{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.guide-series button{display:flex;align-items:stretch;flex-direction:column;justify-content:flex-start;height:auto;white-space:normal;text-align:left;line-height:1.6;font-size:.82rem;background:#1d2c40;border:1px solid #354b65;color:#b8cadc;padding:13px 14px;gap:7px;border-radius:9px}
+.guide-series button:not(:disabled):hover{border-color:#62afff;background:#213851}
+.guide-series button span:first-child,.guide-series button span:last-child,.guide-index,.guide-expo div,.guide-filters{display:flex;align-items:center;gap:8px}
+.guide-series button span:first-child{color:#eff6ff;font-weight:550;font-size:.94rem}
+.guide-series button b{font-size:1rem;color:#84c1ff;letter-spacing:.04em}
+.guide-series button svg{margin-left:auto;color:#81beff}
+.guide-series button span:last-child{color:#76dfc6;margin-top:auto;font-size:.79rem}
+.guide-series button small{margin-left:auto;color:#a7b8cc;font-size:.76rem}
+.guide-expo{padding:0 2px 15px;border-bottom:1px solid #344557;font-size:.82rem;color:#b6c8db}
+.guide-expo div,.guide-index{justify-content:space-between;flex-wrap:wrap;gap:4px}
+.guide-expo strong,.guide-index strong{font-size:.93rem;font-weight:550;color:var(--ink)}
+.guide-expo a{font-size:.8rem;color:#90c7ff;text-decoration:none}
+.guide-expo a:hover,.guide-expo a:focus-visible{text-decoration:underline}
+.guide-expo p{margin-top:5px;line-height:1.7}
+.guide-index{margin:15px 0 8px}
+.guide-index output{color:#a9bfd7;font-size:.8rem}
+.guide-filters{gap:10px}
+.guide-filters .searchbox{display:flex;align-items:center;gap:9px;min-width:0;flex:1}
+.guide-filters .searchbox svg{flex:none}
+.guide-filters select{flex:none;align-self:stretch;font:inherit;color:var(--ink);background:#101822;border:1px solid #41536a;border-radius:7px;padding:0 9px}
+.guide-filters select:focus-visible,.guide-list:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.guide-list{overflow:auto;max-height:38dvh;min-height:116px;scrollbar-width:thin;margin:9px 0 11px;overscroll-behavior:contain}
+.guide-list table{width:100%;text-align:left;border-spacing:0;font-size:.81rem;table-layout:fixed}
+.guide-list th,.guide-list td{font-weight:400;border-bottom:1px solid #314053;padding:6px 8px;line-height:1.45}
+.guide-list thead th{position:sticky;top:0;background:#213046;color:#a7bfd6;font-size:.79rem}
+.guide-list th:first-child{width:30%}
+.guide-list th:nth-child(3){width:24%}
+.guide-list th:last-child,.guide-list td:last-child{width:15%;text-align:center;color:#9fb1c7}
+.guide-list tbody th{font-size:.88rem;color:#e0edfc;font-weight:500}
+.guide-list tbody small{display:block;color:#9eb2c9;font-size:.72rem}
+.guide-list td span{color:#758eaa;margin-inline:2px}
+.guide-list button{padding-inline:7px;gap:2px;font-size:.82rem;color:#89c2ff}
+.guide-list button svg{width:14px}
+.guide-list tbody tr:hover{background:#1b2a3a}
+.guide-list p{text-align:center;color:#aac1d9;padding:24px 5px}
+@media(max-width:640px){
+  .guide-series{grid-template-columns:1fr;gap:6px;margin:12px 0}
+  .guide-series button{display:grid;grid-template-columns:1fr auto;align-items:center;padding:8px 11px;gap:2px 5px}
+  .guide-series button span:nth-child(2){grid-column:1/-1;grid-row:2}
+  .guide-series button span:last-child{margin:0}
+  .guide-series button svg{margin-left:0}
+  .guide-series button small{display:none}
+  .guide-filters{gap:6px}
+  #dialog-body .guide-filters .searchbox{padding:0 8px;gap:6px}
+  .guide-filters .searchbox svg{display:none}
+  .guide-filters select{padding:0 4px}
+  .guide-list{max-height:44dvh}
+  .guide-list th,.guide-list td{padding:6px 2px;font-size:.77rem}
+  .guide-list tbody th{font-size:.81rem}
+  .guide-list th:first-child{width:33%}
+  .guide-list th:nth-child(3){width:23%}
+  .guide-list th:last-child,.guide-list td:last-child{width:16%}
+  .guide-list td span{margin:0}
+  .guide-list button{padding:0 3px;height:42px}
+  .guide-list button svg{display:none}
+}

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { getFamily, seriesNames } from './families.js';
 import { rounded, splitOpen, displayBounds } from './parts.js';
+import { ratingText } from './engineering.js';
 
 const num=rounded;
 const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
@@ -183,6 +184,7 @@ export function drawingSvg(root,state) {
     result+=txt(1180,pos,current,14,'start','#526677');
     pos+=21;
   }
+  if(state.rating)result+=txt(585,1087,'原型电气参数  '+ratingText(state.rating),16,'start',blue,600);
   result+=line(25,1055,1575,1055,navy)+txt(47,1087,'互感器设计台    /    选型参考，非制造图纸',16,'start',navy);
   result+=txt(1548,1087,'单位 mm    ·    按图示标注读取尺寸    ·    1 / 1',16,'end',navy);
   return result+'</svg>';

@@ -1,8 +1,28 @@
-# 中开明泰互感器设计台
+# 河北中开明泰电力科技有限公司 · 互感器研发实验室
 
 [打开三维设计台](https://liuning60.github.io/ct-configurator/) · [查看 43 款型号的尺寸核对表](https://liuning60.github.io/ct-configurator/dimensions.html)
 
 用浏览器打开 `index.html` 即可离线查看三维模型、调整参数和装配零件。三维预览需要 WebGL 2。构建后的 `dist/尺寸核对表.html` 可以按型号、图号或尺寸搜索。将它与同目录的 `index.html` 放在一起，点击型号就能打开对应的默认方案。
+
+## V2.3 产品资料与结构拆解
+
+- [产品资料](https://liuning60.github.io/ct-configurator/?view=products) 收录 91 条手册目录。输入 `P86` 直达 LSY18-10/150，或按型号、图号、类别筛选。43 款支持三维选型，另有 48 条仅供查阅手册。企业图标取自厂家手册末页，公开展品与工艺说明参考[上海国际电力电工展展商资料](https://www.epchinashow.com/EP/SuppliersProfile/simp?c=315788)。
+- [结构拆解](https://liuning60.github.io/ct-configurator/?view=anatomy) 可旋转、缩放、分离部件，或点击一次导体、铁芯、二次绕组、绝缘外壳和仪表查看说明。没有 WebGL 2 时自动提供可交互的二维图。离线入口为 `dist/互感器结构拆解.html`。
+- 这是单相原理模型，只引用当前方案的变比。未标注的内部尺寸、匝数、绕组位置均为示意，不会进入工程图或导出模型。波形采用 50 Hz 纯阻负荷近似，忽略励磁电流、漏抗与饱和。相对磁通按自身额定峰值归一化。参见[互感器原理](https://talema.com/introduction-current-transformers/)与[法拉第定律](https://openstax.org/books/university-physics-volume-2/pages/13-1-faradays-law)。
+- 试着用 200/1 A 变比，在一次电流 40% 时切到 90° 和 270°。观察瞬时值的符号，再通过“变比实验”返回[课堂](https://liuning60.github.io/ct-configurator/?view=lab)核对有效值。
+
+## V2.1 与 V2.2 使用路线
+
+初学者可以直接打开 `dist/互感器交互课堂.html`。这个单文件包含全部工作区。用本地 HTTP 服务时，可通过 `?view=lab`、`?view=select`、`?view=sim` 分别进入电气实验、客户选型、运行模拟。默认进入三维研发。
+
+1. **电气实验**。从直流回路、正弦波有效值开始，接着看穿芯变比、二次负荷与准确级、三相、采样和联网。每节可以调参数、看图、读 JavaScript、做一道练习。已答对的章节保存在本机浏览器中。
+2. **客户选型**。按孔径、相间距和额定电流比筛选 43 款手册型号，选 2 至 3 款对比。示例条件为 LSY 圆孔 ≥80 mm、相间距 150 mm，对应 LSY18-10/150。
+3. **三维研发**。点“电气参数”选择用途、电流比、准确级并查看额定负荷，可带入实验。在“我的方案”中对比初始模板或已存版本。跨电脑交流请导出 JSON 交给对方导入。改动结构后，原型电气参数仅供参考。
+4. **运行模拟**。选择 B 相异常、温度异常或离线，观察三维标记、近一分钟趋势和事件记录。所有数据在浏览器内生成，未连接 ESP32 或现场仪表。阈值只用于教学。
+
+电气数据包含手册中 2,842 个明确的非空额定负荷单元格。双绕组按单列记录，配对需另行确认。印刷第 77、79 页中 LSY9、LSY11 均有两行 200/1 A，负荷值有差异，已排除涉及的 22 个单元格。未将其中一行推定为 300/1 A。
+
+实验只在软件中进行。传统电流互感器一次侧有电流时，二次回路严禁开路。1 A 或 5 A 二次输出不能直接接入 ESP32。实物方案由有资质的电气工程师设计和验证。参见[施耐德电气安全说明](https://www.se.com/us/en/faqs/FA125574/)。
 
 ## 型号和尺寸来源
 
@@ -42,4 +62,5 @@ npm run build
 - `lc.js`、`lk.js`、`lsy.js` 维护各系列的尺寸、来源、校验和建模函数。`families.js` 负责型号注册。
 - `geometry.js` 和 `parts.js` 生成装配体。`viewer.js`、`overlays.js`、`manipulator.js` 负责三维交互。`drawing.js` 生成矢量三视图。
 - `app.js`、`panels.js`、`library.js` 负责界面、历史和方案读写。布局和样式在 `page.html`、`style.css`、`workbench.css`。
+- `electrical-data.js` 保存额定参数表。`engineering.js` 负责组合校验与版本对比。`selection.js`、`lessons.js`、`lab.js` 和 `simulation.js` 分别负责选型、教学计算、课程交互和运行模拟。
 - `build.mjs` 把脚本、样式和 Three.js 的 MIT 许可内嵌到根目录和 `dist/` 下内容相同的 `index.html`。`manual-index.mjs` 从同一组参数生成核对表。GitHub Pages 从 `main` 根目录发布，修改源文件后请重新构建并一并提交 `index.html` 和 `dimensions.html`。

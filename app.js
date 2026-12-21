@@ -1,3 +1,5 @@
+import { initAnatomy } from './anatomy.js';
+import { openProductGuide } from './product-guide.js';
 import { initCatalog, reference, assemblyPanel } from './panels.js';
 import { checkParts, csvParts, displayBounds } from './parts.js';
 import { drawingSvg } from './drawing.js';
@@ -5,6 +7,11 @@ import { families, defaults, validate, metrics } from './families.js';
 import { createViewer } from './viewer.js';
 import { initLibrary, serialize, readLink, writeLink, showDialog } from './library.js';
 import { icon, decorate } from './icons.js';
+import { initSelection } from './selection.js';
+import { initSimulation } from './simulation.js';
+import { initLab } from './lab.js';
+import { chooseRating, ratingText, canonicalRating } from './engineering.js';
+import { ratingsFor } from './electrical-data.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -16,6 +23,7 @@ const drafts = new Map();
 const back = [], forward = [];
 let state = fresh('LC6-10'), draft = state.params;
 let assembly=false;
+let workspace='design';
 let group='选型', invalid=false, editing=null, timer, frame, bottom=0, dragging=false;
 decorate();
 
@@ -106,6 +114,8 @@ function checkForm() {
   $('undo').disabled=!invalid && !back.length;
   $('redo').disabled=invalid || !forward.length;
   $('edited').hidden=!custom && !modified;
+  $('rating-button').disabled=invalid;
+  $('rating-button').textContent=(state.rating?(modified||custom?'原型 · ':'')+ratingText(state.rating):'电气参数　选择变比与准确级')+'　›';
   return !invalid;
 }
 
@@ -292,13 +302,16 @@ function switchPanel(active) {
   $('assembly').hidden=!active;
   $('fields').hidden=active;
   $('groups').hidden=active;
+  $('rating-button').hidden=active;
   panel.draw();
 }
 $('assemble').onclick=()=>switchPanel(true);
 $('parameters').onclick=()=>switchPanel(false);
-const markCatalog=initCatalog(viewer,id=>{
-  if (id!==state.id) load(drafts.get(id)||{...fresh(id),scheme:state.scheme});
-},()=>state);
+function openDraft(id) {
+  if(id===state.id) return;
+  load(drafts.get(id)||{...fresh(id),scheme:state.scheme});
+}
+const markCatalog=initCatalog(viewer,openDraft,()=>state);
 for (const btn of all('[data-scheme]')) {
   btn.onclick=()=>{
     if (invalid || state.scheme===btn.dataset.scheme) return;
@@ -335,7 +348,7 @@ document.addEventListener('keydown',e=>{
     closeMenus();
     if (document.body.classList.contains('expanded')) $('expand').click();
   }
-  if (e.target.matches('input[type=number],select')) return;
+  if (workspace!=='design'||e.target.matches('input[type=number],select')) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase()==='z') {
     e.preventDefault();
     $(e.shiftKey ? 'redo' : 'undo').click();
@@ -402,9 +415,89 @@ for (const btn of all('[data-export]')) btn.onclick=async()=>{
 };
 
 initLibrary({get:()=>state,load,notify});
+const start=new URLSearchParams(location.search).get('view') || document.body.dataset.start;
+const links=all('[data-workspace]');
+let selection,sim,lab,anatomy;
+const trialId='LSY18-10/150';
+function setRating(r){
+  const next={...state};
+  if(r)next.rating=canonicalRating(state.id,r);
+  else delete next.rating;
+  load(next,group,false);
+}
+function configureRating(preferred){
+  const body=showDialog(state.id+' · 电气参数','');
+  chooseRating(body,state,r=>{
+    $('modal').close();
+    setRating(r);
+    if(workspace==='lab')lab.enter(state);
+    if(workspace==='anatomy')anatomy.enter(state);
+  },workspace==='design'?()=>switchWorkspace('lab',2):null,typeof preferred==='string'?preferred:'');
+}
+$('rating-button').onclick=configureRating;
+$('product-guide').onclick=()=>{
+  if(invalid)return notify('请先修正无效输入，或点击还原');
+  openProductGuide({onSeries:(id,model)=>{switchWorkspace('select');selection.series(id,model);}});
+};
+function openModel(id,preferred){
+  if(invalid)revertDraft();
+  switchWorkspace('design');
+  if(assembly)switchPanel(false);
+  openDraft(id);
+  if(preferred)configureRating(preferred);
+}
+function switchWorkspace(next,lesson,value){
+  if(!links.some(b=>b.dataset.workspace===next))next='design';
+  if(invalid && next!=='design'){
+    notify('请先修正无效输入，或点击还原');
+    return;
+  }
+  endEdit();
+  closeMenus();
+  if(document.body.classList.contains('expanded'))$('expand').click();
+  if(workspace==='sim')sim?.leave();
+  if(workspace==='select')selection?.leave();
+  if(workspace==='lab')lab?.leave();
+  if(workspace==='anatomy')anatomy?.leave();
+  for(const b of links){
+    const key=b.dataset.workspace;
+    $(key+'-page').hidden=key!==next;
+    if(key===next)b.setAttribute('aria-current','page');
+    else b.removeAttribute('aria-current');
+  }
+  workspace=next;
+  document.body.dataset.workspace=next;
+  historyButtons.hidden=next!=='design';
+  document.querySelector('body>header>nav').hidden=next!=='design';
+  $('version-chip').hidden=next==='design';
+  if(next==='select'){
+    selection??=initSelection($('select-page'),{openModel,thumbnail:id=>viewer.thumbnail(id,defaults(id)),ratingsFor});
+    selection.enter();
+  }else if(next==='anatomy'){
+    anatomy??=initAnatomy($('anatomy-page'),{configureRating,change:switchWorkspace});
+    anatomy.enter(state,lesson);
+  }else if(next==='sim'){
+    sim??=initSimulation($('sim-page'));
+    sim.enter(state,state.rating || null);
+  }else if(next==='lab'){
+    lab??=initLab($('lab-page'),{configureRating,change:switchWorkspace,apply:r=>{
+      setRating(r);notify('已把手册参数带入当前研发方案');
+    }});
+    lab.enter(state,lesson,value);
+  }
+  if(/^https?:$/.test(location.protocol)){
+    const url=new URL(location.href);
+    if(next==='design')url.searchParams.delete('view');
+    else url.searchParams.set('view',next);
+    try {history.replaceState(history.state,'',url);} catch {}
+  }
+}
+for(const b of links)b.onclick=()=>{if(b.dataset.workspace!==workspace)switchWorkspace(b.dataset.workspace);};
 function fromLink() {
-  try {return readLink() || fresh('LC6-10');}
+  try {return readLink() || fresh(['lab','sim','anatomy'].includes(start)?trialId:'LC6-10');}
   catch (error) {notify(error.message+'，已保留当前模型');return state;}
 }
 display(fromLink());
-window.addEventListener('hashchange',()=>load(fromLink()));
+switchWorkspace(start==='products'?'select':start);
+if(start==='products')$('product-guide').click();
+window.addEventListener('hashchange',()=>{load(fromLink());switchWorkspace(workspace);});

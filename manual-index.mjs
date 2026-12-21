@@ -26,7 +26,8 @@ export function manualIndex() {
   const tabs=['LC','LK','LSY'].map(k=>'<option value="'+k+'">'+k+' '+seriesNames[k]+' · '+catalog.filter(f=>f.series===k).length+'</option>');
   return `<!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>中开明泰 · 互感器尺寸核对表</title>
+<title>河北中开明泰电力科技有限公司 · 互感器尺寸核对表</title>
+<link rel="icon" href="brand-mark.svg">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f2f6fa;color:#213650;font:14px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif}
 main{max-width:1440px;margin:auto;padding:32px 4vw 60px}header{border-top:4px solid #246fc2}
@@ -49,7 +50,7 @@ table{min-width:0}td:last-child,small,.formula{font-size:10px}tr{break-inside:av
 th{color:#1b3a56;background:#edf4fa}h1{font-size:22px}a{color:inherit}}
 </style>
 <main>
-<header><b>中开明泰　/　电流互感器用户手册</b>
+<header><b><img style="vertical-align:middle;margin-right:10px" alt="中开明泰" width="30" height="31" src="brand-mark.svg">河北中开明泰电力科技有限公司</b>
 <h1>互感器尺寸核对表</h1>
 <p>${catalog.length} 款型号 · ${direct} 项手册标注 · ${derived} 项按标注推算。尺寸单位为 mm，Ø 表示直径，M 表示螺纹公称直径。</p>
 <p>点击型号打开对应的三维模型。P 为手册印刷页码，PDF 为阅读器页码。表中只列已录入的手册尺寸和推算值，未标尺寸的示意零件不参与核对。</p></header>

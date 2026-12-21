@@ -1,5 +1,6 @@
 import { defaults, validate, metrics } from './families.js';
 import { checkParts } from './parts.js';
+import { canonicalRating, ratingText, projectChanges, standardPlan } from './engineering.js';
 
 const prefix = 'ct-design:plan:v1:';
 const $ = id => document.getElementById(id);
@@ -16,7 +17,8 @@ function checked(value) {
   const { errors } = validate(id, params);
   if (errors.length) throw new Error(errors[0]);
   const parts=checkParts(value.parts);
-  return { id, params: { ...params }, scheme, ...(parts.length?{parts}:{}) };
+  const rating=value.rating===undefined ? {} : {rating:canonicalRating(id,value.rating)};
+  return { id, params: { ...params }, scheme, ...rating, ...(parts.length?{parts}:{}) };
 }
 
 export function serialize(state) {
@@ -34,7 +36,7 @@ export function readLink() {
   for (const [key, value] of pairs) {
     if (seen.has(key)) throw new Error('方案链接包含重复参数');
     seen.add(key);
-    if (key === 'id' || key === 'scheme' || key==='parts') continue;
+    if (key === 'id' || key === 'scheme' || key==='parts' || key==='rating') continue;
     if (value.length>15 || !Object.prototype.hasOwnProperty.call(params, key) || !/^-?\d+(?:\.\d+)?$/.test(value)) {
       throw new Error('方案链接包含无效参数');
     }
@@ -44,11 +46,15 @@ export function readLink() {
   if (pairs.has('parts')) {
     try { parts=JSON.parse(pairs.get('parts')); } catch { throw new Error('装配链接格式不正确'); }
   }
-  return checked({ id, params, scheme: pairs.get('scheme') ?? 'engineering', parts });
+  let rating;
+  if(pairs.has('rating')){
+    try {rating=JSON.parse(pairs.get('rating'));} catch {throw new Error('电气参数链接格式不正确');}
+  }
+  return checked({ id, params, scheme: pairs.get('scheme') ?? 'engineering', parts, rating });
 }
 
 export function writeLink(state) {
-  const { id, params, scheme, parts } = checked(state);
+  const { id, params, scheme, parts, rating } = checked(state);
   const original = defaults(id);
   const pairs = new URLSearchParams({ id });
   for (const key of Object.keys(original)) {
@@ -56,6 +62,7 @@ export function writeLink(state) {
   }
   if (scheme !== 'engineering') pairs.set('scheme', scheme);
   if (parts?.length) pairs.set('parts',JSON.stringify(parts));
+  if (rating) pairs.set('rating',JSON.stringify(rating));
   const hash = '#' + pairs.toString().replace(/%2F/g, '/');
   if (location.hash !== hash) {
     // Some browsers disallow history changes on local files and embedded previews.
@@ -152,11 +159,24 @@ export function initLibrary({ get, load, notify }) {
     };
   }
 
+  function compare(plan,name) {
+    const body=showDialog('方案对比','<p></p><table class="reference-table revisions"><thead><tr><th>项目</th><th>所选版本</th><th>当前工作区</th></tr></thead><tbody></tbody></table><div class="actions"></div>');
+    const changes=projectChanges(plan,get());
+    body.querySelector('p').textContent=name+' · '+(changes.length?changes.length+' 项差异':'与当前工作区一致');
+    body.querySelector('table').hidden=!changes.length;
+    for(const values of changes){
+      const row=body.querySelector('tbody').insertRow();
+      for(const val of values)row.insertCell().textContent=val;
+    }
+    body.querySelector('.actions').append(button('返回方案列表',openLibrary),button('载入所选版本',()=>{load(plan);dialog.close();}));
+  }
+
   function openLibrary() {
     const body = showDialog('我的方案', `
       <p>保存在当前浏览器中。点选方案可载入工作区。</p>
       <div id="records"></div>
-      <div class="actions"><button class="primary">导入 JSON</button></div>`);
+      <div class="actions"><button id="baseline">对比初始模板</button><button class="primary">导入 JSON</button></div>`);
+    body.querySelector('#baseline').onclick=()=>compare(standardPlan(get().id),'初始模板 '+get().id);
     body.querySelector('.primary').onclick = () => picker.click();
     const list = $('records');
     const records = [];
@@ -191,10 +211,12 @@ export function initLibrary({ get, load, notify }) {
       detail.textContent = record.plan.id + ' · ' + new Date(record.savedAt).toLocaleString('zh-CN', {
         year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
       });
+      if(record.plan.rating)detail.textContent+=' · '+ratingText(record.plan.rating);
       open.append(detail);
+      const diff=button('对比',()=>compare(record.plan,record.name));
       const remove = button('删除', () => confirmDelete(record));
       remove.setAttribute('aria-label', '删除方案 ' + record.name);
-      row.append(open, remove);
+      row.append(open,diff,remove);
       list.append(row);
     }
   }
