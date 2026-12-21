@@ -1,3 +1,4 @@
+import { initGateway } from './gateway.js';
 import { initAnatomy } from './anatomy.js';
 import { openProductGuide } from './product-guide.js';
 import { initCatalog, reference, assemblyPanel } from './panels.js';
@@ -417,7 +418,7 @@ for (const btn of all('[data-export]')) btn.onclick=async()=>{
 initLibrary({get:()=>state,load,notify});
 const start=new URLSearchParams(location.search).get('view') || document.body.dataset.start;
 const links=all('[data-workspace]');
-let selection,sim,lab,anatomy;
+let selection,sim,lab,anatomy,gateway;
 const trialId='LSY18-10/150';
 function setRating(r){
   const next={...state};
@@ -459,6 +460,7 @@ function switchWorkspace(next,lesson,value){
   if(workspace==='select')selection?.leave();
   if(workspace==='lab')lab?.leave();
   if(workspace==='anatomy')anatomy?.leave();
+  if(workspace==='gateway')gateway?.leave();
   for(const b of links){
     const key=b.dataset.workspace;
     $(key+'-page').hidden=key!==next;
@@ -476,6 +478,9 @@ function switchWorkspace(next,lesson,value){
   }else if(next==='anatomy'){
     anatomy??=initAnatomy($('anatomy-page'),{configureRating,change:switchWorkspace});
     anatomy.enter(state,lesson);
+  }else if(next==='gateway'){
+    gateway??=initGateway($('gateway-page'));
+    gateway.enter(lesson);
   }else if(next==='sim'){
     sim??=initSimulation($('sim-page'));
     sim.enter(state,state.rating || null);
@@ -487,6 +492,7 @@ function switchWorkspace(next,lesson,value){
   }
   if(/^https?:$/.test(location.protocol)){
     const url=new URL(location.href);
+    if(next!=='gateway')url.searchParams.delete('tour');
     if(next==='design')url.searchParams.delete('view');
     else url.searchParams.set('view',next);
     try {history.replaceState(history.state,'',url);} catch {}
@@ -498,6 +504,6 @@ function fromLink() {
   catch (error) {notify(error.message+'，已保留当前模型');return state;}
 }
 display(fromLink());
-switchWorkspace(start==='products'?'select':start);
+switchWorkspace(start==='products'?'select':start==='tour'?'gateway':start);
 if(start==='products')$('product-guide').click();
 window.addEventListener('hashchange',()=>{load(fromLink());switchWorkspace(workspace);});

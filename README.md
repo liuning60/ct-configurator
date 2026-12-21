@@ -4,6 +4,30 @@
 
 用浏览器打开 `index.html` 即可离线查看三维模型、调整参数和装配零件。三维预览需要 WebGL 2。构建后的 `dist/尺寸核对表.html` 可以按型号、图号或尺寸搜索。将它与同目录的 `index.html` 放在一起，点击型号就能打开对应的默认方案。
 
+## V2.4 一块 ESP32 监控三路电流
+
+[从第一步开始](https://liuning60.github.io/ct-configurator/?view=gateway&tour=1) · [直接打开监控](https://liuning60.github.io/ct-configurator/?view=gateway)。离线使用时，在浏览器打开 `dist/ESP32三路监控实验.html`。点“自动演示”连续观看，也可逐步前进。只在当前浏览器内模拟，不会连接工厂设备或向外发送数据。
+
+三只独立的 LC6-10 分别测量同一柜内 A、B、C 三相。每只用手册 P18 的测量级 0.5、200/5 A、10 VA 示例。三路电流由一台仪表分别测量，一块开发板负责汇总和上报。
+
+| 环节 | 原型选型与用途 |
+| --- | --- |
+| 开发板 | [乐鑫 ESP32-S3-DevKitC-1-N8R8](https://docs.espressif.com/projects/esp-dev-kits/zh_CN/latest/esp32s3/esp-dev-kits-zh_CN-master-esp32s3.pdf#page=15)，配一根匹配接口的 USB 数据线。先用电脑和开发板练习发布模拟数据。 |
+| 仪表 | [Eastron SDM630MCT](https://www.eastrongroup.com/eastrongroup/2026/04/09/EastronSDM630MCT-2TUsermanualV12.pdf#page=22)，选用支持 1/5 A CT 输入、RS485 Modbus RTU 的版本。实物版本、负荷、供电和电压回路由工厂工程师确认。 |
+| 数字通信 | [Waveshare TTL TO RS485 (B)](https://www.waveshare.com/ttl-to-rs485-b.htm)，将 3.3 V 串口与仪表的 RS485 总线隔离转换。 |
+| 数据服务 | 浏览器模拟 [MQTT](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-reference/protocols/mqtt.html) 发布和接收，主题为 `lab/cabinet-01/gw-01/current`。真实系统还需要消息服务、设备认证与后端。 |
+
+一次电流为 80、100、60 A 时，二次分别为 2、2.5、1.5 A。仿真假定仪表已换算至一次侧，程序直接转发三路有效值。仪表响应按 V1.2 手册中的 30007、30009、30011 依次编码为高字在前的 Float32。实物要用参考表逐通道核对倍率和字序，防止重复换算。程序模拟了 RTU 帧、校验、解析、JSON 消息和网页数据失效逻辑，没有运行 ESP32 固件。
+
+建议依次试以下情形。
+
+1. B 相升至 180 A，只有 CT-02 超过 160 A 演示阈值。这个数字不能用于保护整定。
+2. B 相归零时收到 0 A，数据无效时收到 null。仪表超时时，网关仍能上报心跳。
+3. Wi-Fi 中断时，仪表与 ESP32 继续采样，网页保留最后一包并停止显示实时数值。超过 5 秒判定离线。恢复后趋势图保留缺口。
+4. 通过“导出 JSON”查看当前三路状态、最近 60 个采样点、事件和最后收到的消息。实验按虚拟时间计算，跳步重建示例，手动操作会触发新采样。
+
+监控对象包括电流、通信和数据质量。判断互感器本体温度、绝缘和健康状态需要额外测量与验证。不要将二次电流接入 ESP32 或数字隔离模块，也不要在一次有电流时断开二次回路。详见[施耐德电气安全说明](https://www.se.com/us/en/faqs/FA125574/)。
+
 ## V2.3 产品资料与结构拆解
 
 - [产品资料](https://liuning60.github.io/ct-configurator/?view=products) 收录 91 条手册目录。输入 `P86` 直达 LSY18-10/150，或按型号、图号、类别筛选。43 款支持三维选型，另有 48 条仅供查阅手册。企业图标取自厂家手册末页，公开展品与工艺说明参考[上海国际电力电工展展商资料](https://www.epchinashow.com/EP/SuppliersProfile/simp?c=315788)。

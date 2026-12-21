@@ -27,21 +27,21 @@ body>header .brand{gap:10px;white-space:nowrap}
  body>header{gap:12px}
  #views-bar button{padding:0 6px;font-size:.85rem}
 }
-@media(max-width:1320px){
+@media(max-width:1440px){
  .brand h1 span{display:block;font-size:.8rem;letter-spacing:.02em;font-weight:500}
  .brand h1{font-size:1.02rem;letter-spacing:.07em}
 }
-@media(max-width:1200px){
+@media(max-width:1290px){
  body>header>nav>button span{display:none}
  body>header>nav>button{width:34px}
 }
-@media(max-width:1000px){
+@media(max-width:1110px){
  body>header{height:auto;display:flex;flex-wrap:wrap;gap:0 4px;padding:0 12px}
  body>header>.brand{height:48px}
  body>header .brand img{width:33px;height:33px}
  .brand h1 span{display:inline;font:inherit;letter-spacing:inherit}
  .brand h1{font-size:.92rem;letter-spacing:.03em}
- #views-bar{order:5;height:39px;width:100%;align-items:stretch;display:grid;grid-template-columns:repeat(6,1fr);gap:0}
+ #views-bar{order:5;height:39px;width:100%;align-items:stretch;display:grid;grid-template-columns:repeat(7,1fr);gap:0}
  #views-bar button{padding:0}
  body>header .history{margin-left:auto;border:none}
  body>header>nav{margin-left:0}
@@ -54,13 +54,17 @@ body>header .brand{gap:10px;white-space:nowrap}
  body>header>nav>button,#share{width:29px;padding:0}
  .brand h1 span{display:block;font-size:.71rem;letter-spacing:0;font-weight:500}
  .brand h1{font-size:.9rem;letter-spacing:.065em}
- #views-bar button{font-size:clamp(11px,2.95vw,13px)}
+ #views-bar button{font-size:clamp(11px,2.95vw,13px);border-inline:0}
  .rating-form .actions{flex-wrap:wrap}
 }
 @media(max-width:405px){
  #export{padding-inline:6px;font-size:.79rem}
  body>header>nav>button,#share{width:26px}
  body>header .brand img{width:28px;height:28px;padding:3px}
+}
+@media(max-width:380px){
+ #views-bar{height:49px}
+ #views-bar button{white-space:normal;line-height:1.3;text-wrap:balance;padding:0 6px;font-size:12px}
 }
 @media(max-width:360px){
  body>header{padding:0 4px}

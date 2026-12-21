@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#111820">
-  <meta name="description" content="河北中开明泰电力科技有限公司电流互感器产品资料、客户选型、三维研发、结构拆解、电气实验与运行模拟。">
+  <meta name="description" content="河北中开明泰电力科技有限公司电流互感器产品资料、客户选型、三维研发、结构拆解、电气实验、运行模拟与 ESP32 虚拟硬件实验。">
   <link rel="icon" href="brand-mark.svg">
   <title>河北中开明泰电力科技有限公司 · 互感器研发实验室</title>
   <style>/* STYLES */</style>
@@ -22,8 +22,9 @@
     <button data-workspace="anatomy">结构拆解</button>
     <button data-workspace="lab">电气实验</button>
     <button data-workspace="sim">运行模拟</button>
+    <button data-workspace="gateway">硬件实验</button>
   </div>
-  <span id="version-chip" hidden>V2.3</span>
+  <span id="version-chip" hidden>V2.4</span>
   <div class="history">
     <button id="undo" data-icon="undo" title="撤销（⌘ / Ctrl Z）" aria-label="撤销" disabled></button>
     <button id="redo" data-icon="redo" title="重做（⌘ / Ctrl Shift Z）" aria-label="重做" disabled></button>
@@ -98,6 +99,7 @@
 <section class="workspace" id="select-page" aria-label="客户选型" hidden></section>
 <section class="workspace" id="lab-page" aria-label="电气实验" hidden></section>
 <section class="workspace" id="sim-page" aria-label="运行模拟" hidden></section>
+<section class="workspace" id="gateway-page" aria-label="硬件实验" hidden></section>
 <dialog id="modal" aria-labelledby="dialog-title">
   <div class="dialog-head"><h2 id="dialog-title"></h2><button id="close" data-icon="close" aria-label="关闭"></button></div>
   <div id="dialog-body"></div>

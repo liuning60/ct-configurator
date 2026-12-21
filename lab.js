@@ -146,8 +146,8 @@ export function initLab(host,{change,configureRating,apply}){
       choices.append(button);
     });
     const last=n===lessons.length-1;
-    find('.lab-next').textContent=last?'进入运行模拟 →':'下一节 →';
-    find('.lab-next').onclick=()=>last?change('sim'):go(n+1);
+    find('.lab-next').textContent=last?'进入硬件实验 →':'下一节 →';
+    find('.lab-next').onclick=()=>last?change('gateway',1):go(n+1);
   }
   find('.lab-switch').onclick=()=>change('sim');
   return {enter(plan,lesson,value){
